@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>视频转音频 & 语音转文字</title>
+<style>
+  :root {
+    --primary: #4F46E5;
+    --primary-dark: #3730A3;
+    --bg: #F9FAFB;
+    --card: #FFFFFF;
+    --text: #111827;
+    --text-secondary: #6B7280;
+    --border: #E5E7EB;
+    --success: #10B981;
+    --warning: #F59E0B;
+    --radius: 12px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .container {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 16px;
+    padding-bottom: 120px;
+  }
+
+  h1 {
+    font-size: 20px;
+    text-align: center;
+    padding: 12px 0;
+    color: var(--primary);
+  }
+
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+
+  .card-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .upload-area {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 32px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .upload-area:hover, .upload-area.dragover {
+    border-color: var(--primary);
+    background: #EEF2FF;
+  }
+
+  .upload-area .icon { font-size: 36px; margin-bottom: 8px; }
+  .upload-area .hint { font-size: 14px; color: var(--text-secondary); }
+  .upload-area .hint-small { font-size: 12px; color: #9CA3AF; margin-top: 4px; }
+
+  #fileInput { display: none; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    width: 100%;
+  }
+
+  .btn-primary { background: var(--primary); color: white; }
+  .btn-primary:hover { background: var(--primary-dark); }
+  .btn-primary:disabled { background: #C7D2FE; cursor: not-allowed; }
+  .btn-success { background: var(--success); color: white; }
+  .btn-success:disabled { background: #6EE7B7; cursor: not-allowed; }
+  .btn-outline { background: transparent; color: var(--primary); border: 1.5px solid var(--primary); }
+
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row .btn { flex: 1; }
+
+  .progress-bar {
+    width: 100%;
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+    margin: 12px 0;
+  }
+  .progress-bar .fill {
+    height: 100%;
+    background: var(--primary);
+    border-radius: 3px;
+    transition: width 0.3s;
+    width: 0%;
+  }
+
+  .status-text {
+    font-size: 13px;
+    color: var(--text-secondary);
+    text-align: center;
+    min-height: 20px;
+  }
+
+  .api-input-group { display: flex; gap: 8px; }
+  .api-input-group input {
+    flex: 1;
+    padding: 10px 12px;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .api-input-group input:focus { border-color: var(--primary); }
+  .api-input-group .btn { width: auto; flex-shrink: 0; }
+
+  .player-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    padding: 8px 16px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    z-index: 100;
+    display: none;
+  }
+  .player-bar.active { display: block; }
+
+  .player-time {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-bottom: 2px;
+  }
+
+  .player-seek {
+    width: 100%;
+    height: 4px;
+    -webkit-appearance: none;
+    appearance: none;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    margin-bottom: 6px;
+  }
+  .player-seek::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    background: var(--primary);
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .player-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+  }
+
+  .player-controls button {
+    background: none; border: none;
+    font-size: 22px; cursor: pointer;
+    padding: 4px; color: var(--text);
+  }
+
+  .player-controls .play-btn {
+    width: 44px; height: 44px;
+    background: var(--primary); color: white;
+    border-radius: 50%; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .topic-nav {
+    display: flex; gap: 8px; overflow-x: auto;
+    padding: 4px 0;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .topic-nav::-webkit-scrollbar { display: none; }
+
+  .topic-chip {
+    flex-shrink: 0; padding: 6px 14px;
+    border-radius: 20px; font-size: 13px; font-weight: 500;
+    background: #EEF2FF; color: var(--primary);
+    cursor: pointer; border: none; white-space: nowrap;
+    transition: all 0.2s;
+  }
+  .topic-chip.active { background: var(--primary); color: white; }
+
+  .transcript-section { margin-top: 8px; }
+
+  .topic-header {
+    font-size: 15px; font-weight: 700;
+    color: var(--primary-dark);
+    margin: 16px 0 8px; padding: 8px 0;
+    border-bottom: 2px solid #EEF2FF;
+    cursor: pointer;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .topic-header .time-badge {
+    font-size: 11px; font-weight: 500;
+    background: #EEF2FF; color: var(--primary);
+    padding: 2px 8px; border-radius: 10px;
+  }
+
+  .segment {
+    display: inline; padding: 2px 1px;
+    border-radius: 3px; cursor: pointer;
+    transition: background 0.15s;
+    line-height: 1.8; font-size: 15px;
+  }
+  .segment:hover { background: #EEF2FF; }
+  .segment.active {
+    background: #C7D2FE;
+    color: var(--primary-dark);
+    font-weight: 500;
+  }
+
+  .transcript-text { line-height: 1.8; font-size: 15px; color: var(--text); }
+
+  .hidden { display: none !important; }
+
+  .spinner {
+    display: inline-block; width: 16px; height: 16px;
+    border: 2px solid #C7D2FE; border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .file-info {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px; background: #F3F4F6; border-radius: 8px; margin-top: 12px;
+  }
+  .file-info .icon { font-size: 28px; }
+  .file-info .details { flex: 1; }
+  .file-info .name { font-size: 13px; font-weight: 600; word-break: break-all; }
+  .file-info .size { font-size: 12px; color: var(--text-secondary); }
+  .file-info .remove { background: none; border: none; font-size: 18px; color: #9CA3AF; cursor: pointer; }
+
+  .speed-selector {
+    font-size: 12px; font-weight: 700; color: var(--text-secondary);
+    background: #F3F4F6; border: none; border-radius: 4px;
+    padding: 2px 6px; cursor: pointer;
+  }
+
+  /* ---- Library ---- */
+  .library-toggle {
+    display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer; user-select: none;
+  }
+  .library-toggle .badge {
+    font-size: 11px; background: var(--primary); color: white;
+    border-radius: 10px; padding: 1px 8px; margin-left: 6px;
+  }
+  .library-list { margin-top: 10px; }
+  .library-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px; background: #F3F4F6; border-radius: 8px;
+    margin-bottom: 6px; cursor: pointer; transition: background 0.15s;
+  }
+  .library-item:hover { background: #EEF2FF; }
+  .library-item .li-info { flex: 1; min-width: 0; }
+  .library-item .li-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .library-item .li-meta { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .library-item .li-actions { display: flex; gap: 6px; flex-shrink: 0; margin-left: 8px; }
+  .library-item .li-actions button {
+    background: none; border: none; font-size: 16px; cursor: pointer; padding: 4px;
+    color: #9CA3AF; transition: color 0.15s;
+  }
+  .library-item .li-actions button:hover { color: var(--text); }
+  .library-item .li-actions .del-btn:hover { color: #EF4444; }
+
+  .li-name-edit {
+    font-size: 14px; font-weight: 600; border: 1.5px solid var(--primary);
+    border-radius: 6px; padding: 3px 8px; outline: none; width: 100%;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>🎬 视频转音频 & 文字</h1>
+
+  <!-- Library -->
+  <div class="card hidden" id="library-card">
+    <div class="library-toggle" id="libraryToggle">
+      <div class="card-title" style="margin-bottom:0">📚 我的记录 <span class="badge" id="libraryCount">0</span></div>
+      <span id="libraryArrow" style="font-size:12px;color:var(--text-secondary)">▼</span>
+    </div>
+    <div class="library-list hidden" id="libraryList"></div>
+  </div>
+
+  <!-- Step 1: 上传视频 -->
+  <div class="card" id="step-upload">
+    <div class="card-title">📁 第一步：选择视频文件</div>
+    <div class="upload-area" id="uploadArea">
+      <div class="icon">📹</div>
+      <div class="hint">点击选择视频或音频文件</div>
+      <div class="hint-small">支持 MP4、MOV、WebM、MP3、M4A 等格式</div>
+    </div>
+    <input type="file" id="fileInput" accept="video/*,audio/*">
+    <div class="file-info hidden" id="fileInfo">
+      <div class="icon">🎬</div>
+      <div class="details">
+        <div class="name" id="fileName"></div>
+        <div class="size" id="fileSize"></div>
+      </div>
+      <button class="remove" id="removeFile">✕</button>
+    </div>
+  </div>
+
+  <!-- Step 2: 功能按钮 -->
+  <div class="card hidden" id="step-audio-ready">
+    <div class="card-title">✅ 音频已就绪，可以播放</div>
+    <div class="btn-row">
+      <button class="btn btn-success" id="btnDownload">⬇️ 提取下载</button>
+      <button class="btn btn-primary" id="btnTranscribe">📝 转为文字</button>
+    </div>
+    <div class="progress-bar hidden" id="extractProgress">
+      <div class="fill" id="extractFill"></div>
+    </div>
+    <div class="status-text" id="extractStatus"></div>
+  </div>
+
+  <!-- API Key -->
+  <div class="card hidden" id="step-apikey">
+    <div class="card-title">🔑 输入 OpenAI API Key</div>
+    <div class="api-input-group">
+      <input type="password" id="apiKeyInput" placeholder="sk-...">
+      <button class="btn btn-primary" id="btnSaveKey" style="width:auto">保存</button>
+    </div>
+    <div class="hint-small" style="margin-top:8px; font-size:12px; color:#9CA3AF;">
+      Key 仅保存在本地浏览器，不会上传到任何服务器
+    </div>
+  </div>
+
+  <!-- 转写进度 -->
+  <div class="card hidden" id="step-transcribing">
+    <div class="card-title"><span class="spinner"></span> 正在转写...</div>
+    <div class="progress-bar">
+      <div class="fill" id="transcribeFill" style="width:0%"></div>
+    </div>
+    <div class="status-text" id="transcribeStatus">准备中...</div>
+  </div>
+
+  <!-- 主题分段进度 -->
+  <div class="card hidden" id="step-segmenting">
+    <div class="card-title"><span class="spinner"></span> 正在分析主题...</div>
+    <div class="status-text" id="segmentStatus">使用 AI 自动划分主题段落...</div>
+  </div>
+
+  <!-- 结果 -->
+  <div class="card hidden" id="step-result">
+    <div class="card-title">📄 转写结果</div>
+    <div class="topic-nav" id="topicNav"></div>
+    <div class="transcript-section" id="transcriptSection"></div>
+  </div>
+</div>
+
+<!-- 底部播放器 -->
+<div class="player-bar" id="playerBar">
+  <div class="player-time">
+    <span id="currentTime">0:00</span>
+    <span id="totalTime">0:00</span>
+  </div>
+  <input type="range" class="player-seek" id="seekBar" min="0" max="100" value="0" step="0.1">
+  <div class="player-controls">
+    <button id="btnBack15">⏪</button>
+    <button class="play-btn" id="btnPlayPause">▶</button>
+    <button id="btnFwd15">⏩</button>
+    <button class="speed-selector" id="btnSpeed">1x</button>
+  </div>
+</div>
+
+<!-- audio 元素可以直接播放视频文件（只使用音频轨道） -->
+<audio id="audioElement" preload="auto"></audio>
+
+<script>
+// =============================================================
+// 全局状态
+// =============================================================
+const state = {
+  videoFile: null,
+  audioBlob: null,
+  audioUrl: null,
+  segments: [],
+  topics: [],
+  apiKey: localStorage.getItem('openai_api_key') || '',
+  isPlaying: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const audio = $('audioElement');
+
+const uploadArea = $('uploadArea');
+const fileInput = $('fileInput');
+const fileInfo = $('fileInfo');
+const fileName = $('fileName');
+const fileSize = $('fileSize');
+const removeFile = $('removeFile');
+
+const stepAudioReady = $('step-audio-ready');
+const stepApiKey = $('step-apikey');
+const stepTranscribing = $('step-transcribing');
+const stepSegmenting = $('step-segmenting');
+const stepResult = $('step-result');
+
+const btnDownload = $('btnDownload');
+const btnTranscribe = $('btnTranscribe');
+const btnSaveKey = $('btnSaveKey');
+
+const playerBar = $('playerBar');
+const seekBar = $('seekBar');
+const btnPlayPause = $('btnPlayPause');
+const btnBack15 = $('btnBack15');
+const btnFwd15 = $('btnFwd15');
+const btnSpeed = $('btnSpeed');
+const currentTimeEl = $('currentTime');
+const totalTimeEl = $('totalTime');
+
+function formatTime(sec) {
+  if (!sec || isNaN(sec)) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function formatFileSize(bytes) {
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function show(el) { el.classList.remove('hidden'); }
+function hide(el) { el.classList.add('hidden'); }
+
+// =============================================================
+// 1. 文件上传 — 选择后立即可播放，无需提取
+//    关键原理：<audio> 标签可以直接播放视频文件，浏览器只解码音频轨道
+// =============================================================
+uploadArea.addEventListener('click', () => fileInput.click());
+uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+uploadArea.addEventListener('drop', (e) => {
+  e.preventDefault();
+  uploadArea.classList.remove('dragover');
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files.length) handleFile(fileInput.files[0]); });
+
+removeFile.addEventListener('click', () => {
+  state.videoFile = null;
+  hide(fileInfo); show(uploadArea);
+  hide(stepAudioReady); hide(stepResult); hide(stepTranscribing); hide(stepSegmenting);
+  playerBar.classList.remove('active');
+  if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
+  state.audioUrl = null; state.audioBlob = null;
+  audio.src = ''; fileInput.value = '';
+});
+
+function handleFile(file) {
+  const isMedia = file.type.startsWith('video/') || file.type.startsWith('audio/')
+    || file.name.match(/\.(mp4|mov|avi|mkv|webm|m4v|flv|mp3|m4a|wav|ogg|aac)$/i);
+  if (!isMedia) { alert('请选择视频或音频文件'); return; }
+
+  state.videoFile = file;
+  fileName.textContent = file.name;
+  fileSize.textContent = formatFileSize(file.size);
+  hide(uploadArea);
+  show(fileInfo);
+
+  // 直接用视频/音频文件作为 <audio> 的源
+  state.audioUrl = URL.createObjectURL(file);
+  audio.src = state.audioUrl;
+  playerBar.classList.add('active');
+  show(stepAudioReady);
+  setupMediaSession();
+}
+
+// =============================================================
+// 2. 音频提取核心 — AudioContext.decodeAudioData（秒级完成）
+// =============================================================
+
+// 将 AudioBuffer 编码为 WAV Blob
+function audioBufferToWav(audioBuffer, targetRate) {
+  const srcRate = audioBuffer.sampleRate;
+  const srcData = audioBuffer.getChannelData(0); // 取单声道
+  const ratio = srcRate / targetRate;
+  const newLen = Math.floor(srcData.length / ratio);
+
+  // 简单线性插值降采样
+  const samples = new Int16Array(newLen);
+  for (let i = 0; i < newLen; i++) {
+    const srcIdx = i * ratio;
+    const idx = Math.floor(srcIdx);
+    const frac = srcIdx - idx;
+    const s0 = srcData[idx] || 0;
+    const s1 = srcData[Math.min(idx + 1, srcData.length - 1)] || 0;
+    const val = s0 + frac * (s1 - s0);
+    samples[i] = Math.max(-32768, Math.min(32767, Math.round(val * 32767)));
+  }
+
+  // WAV header + data
+  const dataSize = samples.length * 2;
+  const buf = new ArrayBuffer(44 + dataSize);
+  const v = new DataView(buf);
+  const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) v.setUint8(off + i, str.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  v.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); // PCM
+  v.setUint16(22, 1, true); // mono
+  v.setUint32(24, targetRate, true);
+  v.setUint32(28, targetRate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  v.setUint32(40, dataSize, true);
+  const out = new Int16Array(buf, 44);
+  out.set(samples);
+
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+// 从视频/音频文件快速解码出 AudioBuffer
+async function decodeAudioFromFile(file, statusCb) {
+  statusCb && statusCb('读取文件...');
+  const arrayBuffer = await file.arrayBuffer();
+  statusCb && statusCb('解码音频轨道...');
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+  ctx.close();
+  return audioBuffer;
+}
+
+// 音频下载
+btnDownload.addEventListener('click', async () => {
+  if (state.audioBlob) { downloadBlob(state.audioBlob, 'wav'); return; }
+
+  btnDownload.disabled = true;
+  btnDownload.textContent = '⏳ 提取中...';
+  show($('extractProgress'));
+
+  try {
+    const audioBuffer = await decodeAudioFromFile(state.videoFile, (msg) => {
+      $('extractStatus').textContent = msg;
+    });
+    $('extractFill').style.width = '60%';
+    $('extractStatus').textContent = '编码 WAV 文件...';
+
+    // 下载用 22050Hz（质量不错，文件不大）
+    state.audioBlob = audioBufferToWav(audioBuffer, 22050);
+    $('extractFill').style.width = '100%';
+    $('extractStatus').textContent = `✅ 提取完成（${formatFileSize(state.audioBlob.size)}）`;
+    downloadBlob(state.audioBlob, 'wav');
+
+  } catch (err) {
+    console.error(err);
+    $('extractStatus').textContent = '❌ 提取失败: ' + err.message;
+  } finally {
+    btnDownload.disabled = false;
+    btnDownload.textContent = '⬇️ 提取下载';
+  }
+});
+
+function downloadBlob(blob, ext) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  const baseName = state.videoFile?.name?.replace(/\.[^.]+$/, '') || 'audio';
+  a.download = baseName + '.' + (ext || 'webm');
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(a.href);
+}
+
+// =============================================================
+// 3. Whisper API 转文字
+// =============================================================
+btnTranscribe.addEventListener('click', async () => {
+  if (!state.apiKey) { show(stepApiKey); $('apiKeyInput').focus(); return; }
+  await startTranscription();
+});
+
+btnSaveKey.addEventListener('click', () => {
+  const key = $('apiKeyInput').value.trim();
+  if (!key) return;
+  state.apiKey = key;
+  localStorage.setItem('openai_api_key', key);
+  hide(stepApiKey);
+  startTranscription();
+});
+
+if (state.apiKey) $('apiKeyInput').value = state.apiKey;
+
+async function startTranscription() {
+  show(stepTranscribing);
+  $('transcribeFill').style.width = '5%';
+  $('transcribeStatus').textContent = '准备中...';
+
+  try {
+    let fileToSend = state.videoFile;
+    let sendName = state.videoFile.name;
+
+    // Whisper API 限制 25MB
+    if (state.videoFile.size > 24 * 1024 * 1024) {
+      const result = await extractAudioForWhisper();
+      if (result === null) return; // transcribeInChunks 已处理
+      fileToSend = result.blob;
+      sendName = result.name;
+    }
+
+    $('transcribeFill').style.width = '30%';
+    $('transcribeStatus').textContent = '上传到 Whisper API...';
+
+    const formData = new FormData();
+    formData.append('file', fileToSend, sendName);
+    formData.append('model', 'whisper-1');
+    formData.append('response_format', 'verbose_json');
+    formData.append('timestamp_granularities[]', 'segment');
+
+    const resp = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${state.apiKey}` },
+      body: formData,
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.error?.message || `API 错误 ${resp.status}`);
+    }
+
+    $('transcribeFill').style.width = '80%';
+    $('transcribeStatus').textContent = '处理转写结果...';
+
+    const result = await resp.json();
+    state.segments = (result.segments || []).map(s => ({
+      start: s.start, end: s.end, text: s.text.trim(),
+    }));
+
+    $('transcribeFill').style.width = '100%';
+    $('transcribeStatus').textContent = '✅ 转写完成！';
+    await analyzeTopics();
+
+  } catch (err) {
+    console.error(err);
+    $('transcribeStatus').textContent = '❌ 转写失败: ' + err.message;
+    if (err.message.includes('401') || err.message.toLowerCase().includes('auth')) {
+      show(stepApiKey);
+    }
+  }
+}
+
+// 获取音频真实时长
+function getExpectedDuration() {
+  return new Promise((resolve) => {
+    if (audio.duration && isFinite(audio.duration)) {
+      resolve(audio.duration);
+    } else {
+      const onMeta = () => { resolve(audio.duration); };
+      audio.addEventListener('loadedmetadata', onMeta, { once: true });
+      setTimeout(() => resolve(0), 5000);
+    }
+  });
+}
+
+// 大文件音频提取（先尝试快速方式，不行再用备用方式）
+async function extractAudioForWhisper() {
+  const expectedDuration = await getExpectedDuration();
+  console.log('Expected audio duration:', expectedDuration, 's');
+
+  // ====== 方式1: decodeAudioData（快，几秒完成）======
+  try {
+    $('transcribeStatus').textContent = '快速解码音频中...';
+    $('transcribeFill').style.width = '8%';
+
+    const arrayBuffer = await state.videoFile.arrayBuffer();
+    $('transcribeFill').style.width = '12%';
+    $('transcribeStatus').textContent = '解码音频轨道...';
+
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+    ctx.close();
+
+    // 验证时长：解码结果必须至少有预期时长的 80%
+    if (expectedDuration > 0 && audioBuffer.duration < expectedDuration * 0.8) {
+      console.warn(`decodeAudioData 截断: 解码 ${audioBuffer.duration.toFixed(1)}s, 预期 ${expectedDuration.toFixed(1)}s`);
+      throw new Error('TRUNCATED');
+    }
+
+    console.log('decodeAudioData OK:', audioBuffer.duration.toFixed(1), 's');
+    $('transcribeFill').style.width = '18%';
+    $('transcribeStatus').textContent = '编码为 WAV...';
+
+    const wavBlob = audioBufferToWav(audioBuffer, 16000);
+
+    // 长音频（> 24MB ≈ 12分钟）分片转写
+    if (wavBlob.size > 24 * 1024 * 1024) {
+      $('transcribeStatus').textContent = '音频较长，将分段转写...';
+      await transcribeInChunks(audioBuffer);
+      return null;
+    }
+
+    $('transcribeStatus').textContent = `提取完成（${formatFileSize(wavBlob.size)}），上传中...`;
+    return { blob: wavBlob, name: 'audio.wav' };
+
+  } catch (e) {
+    if (e.message !== 'TRUNCATED') {
+      console.warn('decodeAudioData 失败:', e.message);
+    }
+  }
+
+  // ====== 方式2: MediaRecorder 高速录制（慢但可靠）======
+  const hasCaptureStream = !!(HTMLMediaElement.prototype.captureStream || HTMLMediaElement.prototype.mozCaptureStream);
+  if (hasCaptureStream) {
+    $('transcribeStatus').textContent = '使用备用方式提取音频...';
+    return await extractViaMediaRecorder(expectedDuration);
+  }
+
+  // ====== 都不行 ======
+  throw new Error('当前设备无法处理此大文件。建议：先用其他工具将视频转为 MP3（< 25MB），再上传。');
+}
+
+// 备用方式：用独立 audio 元素高速播放 + MediaRecorder 录制
+async function extractViaMediaRecorder(expectedDuration) {
+  return new Promise((resolve, reject) => {
+    // 使用独立 audio 元素，不影响用户播放
+    const tmpAudio = new Audio();
+    tmpAudio.src = state.audioUrl;
+    tmpAudio.preload = 'auto';
+
+    tmpAudio.addEventListener('canplay', async () => {
+      try {
+        const stream = tmpAudio.captureStream ? tmpAudio.captureStream() : tmpAudio.mozCaptureStream();
+        const audioTracks = stream.getAudioTracks();
+        if (audioTracks.length === 0) { reject(new Error('未检测到音频轨道')); return; }
+
+        const audioStream = new MediaStream(audioTracks);
+        let mimeType = 'audio/webm;codecs=opus';
+        if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'audio/webm';
+
+        const recorder = new MediaRecorder(audioStream, {
+          mimeType,
+          audioBitsPerSecond: 16000, // 16kbps 语音足够
+        });
+
+        const chunks = [];
+        recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+        recorder.onstop = () => {
+          tmpAudio.src = '';
+          const blob = new Blob(chunks, { type: mimeType });
+          resolve({ blob, name: 'audio.webm' });
+        };
+
+        // 尝试最高倍速（Chrome Android 支持 16x）
+        tmpAudio.playbackRate = 16;
+        tmpAudio.volume = 0;
+
+        recorder.start(500);
+        await tmpAudio.play();
+
+        const actualRate = tmpAudio.playbackRate;
+        console.log('MediaRecorder fallback, playbackRate:', actualRate);
+
+        const interval = setInterval(() => {
+          if (!tmpAudio.duration || !isFinite(tmpAudio.duration)) return;
+          const pct = Math.round((tmpAudio.currentTime / tmpAudio.duration) * 100);
+          $('transcribeFill').style.width = (8 + pct * 0.2) + '%';
+          const remaining = Math.ceil((tmpAudio.duration - tmpAudio.currentTime) / tmpAudio.playbackRate);
+          $('transcribeStatus').textContent = `备用提取中... ${pct}%（约 ${remaining} 秒后完成）`;
+        }, 500);
+
+        tmpAudio.onended = () => {
+          clearInterval(interval);
+          recorder.stop();
+        };
+
+      } catch (e) { reject(e); }
+    }, { once: true });
+
+    tmpAudio.addEventListener('error', () => reject(new Error('无法加载音频文件')));
+  });
+}
+
+// 长音频分片转写（每片约 12 分钟）
+async function transcribeInChunks(audioBuffer) {
+  const CHUNK_DURATION = 720; // 12 分钟 = 720 秒
+  const totalDuration = audioBuffer.duration;
+  const numChunks = Math.ceil(totalDuration / CHUNK_DURATION);
+  const allSegments = [];
+
+  for (let i = 0; i < numChunks; i++) {
+    const chunkStart = i * CHUNK_DURATION;
+    const chunkEnd = Math.min((i + 1) * CHUNK_DURATION, totalDuration);
+    const pctBase = 20 + (i / numChunks) * 60;
+
+    $('transcribeFill').style.width = pctBase + '%';
+    $('transcribeStatus').textContent = `转写第 ${i + 1}/${numChunks} 段...`;
+
+    // 从 AudioBuffer 中切片
+    const srcRate = audioBuffer.sampleRate;
+    const startSample = Math.floor(chunkStart * srcRate);
+    const endSample = Math.floor(chunkEnd * srcRate);
+    const chunkData = audioBuffer.getChannelData(0).slice(startSample, endSample);
+
+    // 创建一个临时 AudioBuffer
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const chunkBuffer = ctx.createBuffer(1, chunkData.length, srcRate);
+    chunkBuffer.getChannelData(0).set(chunkData);
+    ctx.close();
+
+    const wavBlob = audioBufferToWav(chunkBuffer, 16000);
+
+    const formData = new FormData();
+    formData.append('file', wavBlob, `chunk_${i}.wav`);
+    formData.append('model', 'whisper-1');
+    formData.append('response_format', 'verbose_json');
+    formData.append('timestamp_granularities[]', 'segment');
+
+    const resp = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${state.apiKey}` },
+      body: formData,
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.error?.message || `API 错误 ${resp.status}`);
+    }
+
+    const result = await resp.json();
+    (result.segments || []).forEach(s => {
+      allSegments.push({
+        start: s.start + chunkStart, // 加上偏移量
+        end: s.end + chunkStart,
+        text: s.text.trim(),
+      });
+    });
+  }
+
+  state.segments = allSegments;
+  $('transcribeFill').style.width = '100%';
+  $('transcribeStatus').textContent = '✅ 转写完成！';
+  await analyzeTopics();
+}
+
+// =============================================================
+// 4. GPT 主题分段
+// =============================================================
+async function analyzeTopics() {
+  show(stepSegmenting);
+  hide(stepTranscribing);
+  $('segmentStatus').textContent = '正在用 AI 分析内容主题...';
+
+  const tsText = state.segments.map(s => `[${formatTime(s.start)}] ${s.text}`).join('\n');
+  const totalDuration = state.segments.length > 0 ? state.segments[state.segments.length - 1].end : 0;
+
+  try {
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${state.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        temperature: 0.3,
+        messages: [
+          {
+            role: 'system',
+            content: `你是一个内容分析助手。用户会给你一段带时间戳的转写文字。
+请根据内容的语义将其划分为若干个主题段落（每个主题大约 2-5 分钟）。
+
+返回 JSON 数组，每个元素格式：
+{"title": "主题标题(简短)", "startTime": 开始秒数, "endTime": 结束秒数}
+
+要求：
+1. 主题标题简洁有力，4-10字
+2. 覆盖全部内容，不遗漏
+3. 时间段连续，不重叠
+4. 只返回 JSON 数组，不要其他文字`
+          },
+          { role: 'user', content: `音频总时长: ${formatTime(totalDuration)}\n\n${tsText}` }
+        ],
+      }),
+    });
+
+    if (!resp.ok) throw new Error(`GPT API 错误 ${resp.status}`);
+
+    const data = await resp.json();
+    let content = data.choices[0].message.content.trim();
+    const jsonMatch = content.match(/\[[\s\S]*\]/);
+    if (!jsonMatch) throw new Error('无法解析主题分段结果');
+
+    state.topics = JSON.parse(jsonMatch[0]);
+    state.topics.forEach(topic => {
+      topic.segmentIndices = [];
+      state.segments.forEach((seg, idx) => {
+        if (seg.start >= topic.startTime && seg.start < topic.endTime) topic.segmentIndices.push(idx);
+      });
+    });
+
+    hide(stepSegmenting);
+    renderTranscript();
+    show(stepResult);
+    show(stepAudioReady);
+    autoSaveRecord();
+
+  } catch (err) {
+    console.error(err);
+    $('segmentStatus').textContent = '主题分析失败，使用自动时间分段...';
+    autoSegmentByTime(180);
+    hide(stepSegmenting);
+    renderTranscript();
+    show(stepResult);
+    show(stepAudioReady);
+    autoSaveRecord();
+  }
+}
+
+function autoSegmentByTime(intervalSec) {
+  if (state.segments.length === 0) return;
+  const totalDuration = state.segments[state.segments.length - 1].end;
+  state.topics = [];
+  let idx = 1;
+  for (let t = 0; t < totalDuration; t += intervalSec) {
+    const end = Math.min(t + intervalSec, totalDuration);
+    const indices = [];
+    state.segments.forEach((seg, i) => { if (seg.start >= t && seg.start < end) indices.push(i); });
+    if (indices.length > 0) {
+      state.topics.push({ title: `段落 ${idx}`, startTime: t, endTime: end, segmentIndices: indices });
+      idx++;
+    }
+  }
+}
+
+// =============================================================
+// 5. 渲染文字 + 可点击跳转
+// =============================================================
+function renderTranscript() {
+  const nav = $('topicNav');
+  const section = $('transcriptSection');
+  nav.innerHTML = '';
+  section.innerHTML = '';
+
+  state.topics.forEach((topic, tIdx) => {
+    const chip = document.createElement('button');
+    chip.className = 'topic-chip' + (tIdx === 0 ? ' active' : '');
+    chip.textContent = topic.title;
+    chip.dataset.topicIdx = tIdx;
+    chip.addEventListener('click', () => {
+      seekTo(topic.startTime);
+      const header = document.querySelector(`.topic-header[data-topic="${tIdx}"]`);
+      if (header) header.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      nav.querySelectorAll('.topic-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+    });
+    nav.appendChild(chip);
+
+    const header = document.createElement('div');
+    header.className = 'topic-header';
+    header.dataset.topic = tIdx;
+    header.innerHTML = `${topic.title} <span class="time-badge">${formatTime(topic.startTime)}</span>`;
+    header.addEventListener('click', () => seekTo(topic.startTime));
+    section.appendChild(header);
+
+    const p = document.createElement('div');
+    p.className = 'transcript-text';
+    (topic.segmentIndices || []).forEach(segIdx => {
+      const seg = state.segments[segIdx];
+      const span = document.createElement('span');
+      span.className = 'segment';
+      span.dataset.segIdx = segIdx;
+      span.dataset.start = seg.start;
+      span.dataset.end = seg.end;
+      span.textContent = seg.text;
+      span.addEventListener('click', () => seekTo(seg.start));
+      p.appendChild(span);
+      p.appendChild(document.createTextNode(' '));
+    });
+    section.appendChild(p);
+  });
+}
+
+// =============================================================
+// 6. 播放器
+// =============================================================
+function seekTo(time) {
+  audio.currentTime = time;
+  if (!state.isPlaying) {
+    audio.play(); state.isPlaying = true; btnPlayPause.textContent = '⏸';
+  }
+}
+
+btnPlayPause.addEventListener('click', () => {
+  if (state.isPlaying) {
+    audio.pause(); state.isPlaying = false; btnPlayPause.textContent = '▶';
+  } else {
+    audio.play(); state.isPlaying = true; btnPlayPause.textContent = '⏸';
+  }
+});
+
+btnBack15.addEventListener('click', () => { audio.currentTime = Math.max(0, audio.currentTime - 15); });
+btnFwd15.addEventListener('click', () => { audio.currentTime = Math.min(audio.duration, audio.currentTime + 15); });
+
+const speeds = [0.75, 1, 1.25, 1.5, 2];
+let speedIdx = 1;
+btnSpeed.addEventListener('click', () => {
+  speedIdx = (speedIdx + 1) % speeds.length;
+  audio.playbackRate = speeds[speedIdx];
+  btnSpeed.textContent = speeds[speedIdx] + 'x';
+});
+
+audio.addEventListener('loadedmetadata', () => {
+  totalTimeEl.textContent = formatTime(audio.duration);
+  seekBar.max = audio.duration;
+});
+
+audio.addEventListener('timeupdate', () => {
+  const t = audio.currentTime;
+  currentTimeEl.textContent = formatTime(t);
+  seekBar.value = t;
+  highlightCurrentSegment(t);
+});
+
+seekBar.addEventListener('input', () => { audio.currentTime = parseFloat(seekBar.value); });
+
+function highlightCurrentSegment(time) {
+  document.querySelectorAll('.segment').forEach(el => {
+    const start = parseFloat(el.dataset.start);
+    const end = parseFloat(el.dataset.end);
+    if (time >= start && time < end) {
+      el.classList.add('active');
+      if (!el.classList.contains('scrolled')) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.querySelectorAll('.segment.scrolled').forEach(s => s.classList.remove('scrolled'));
+        el.classList.add('scrolled');
+      }
+    } else {
+      el.classList.remove('active');
+      el.classList.remove('scrolled');
+    }
+  });
+
+  state.topics.forEach((topic, tIdx) => {
+    const chip = document.querySelector(`.topic-chip[data-topic-idx="${tIdx}"]`);
+    if (chip) {
+      chip.classList.toggle('active', time >= topic.startTime && time < topic.endTime);
+    }
+  });
+}
+
+// =============================================================
+// 7. Media Session — 锁屏/熄屏播放
+// =============================================================
+function setupMediaSession() {
+  if (!('mediaSession' in navigator)) return;
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: state.videoFile?.name || '音频',
+    artist: '视频转音频',
+    album: '语音转文字',
+  });
+  navigator.mediaSession.setActionHandler('play', () => { audio.play(); state.isPlaying = true; btnPlayPause.textContent = '⏸'; });
+  navigator.mediaSession.setActionHandler('pause', () => { audio.pause(); state.isPlaying = false; btnPlayPause.textContent = '▶'; });
+  navigator.mediaSession.setActionHandler('seekbackward', () => { audio.currentTime = Math.max(0, audio.currentTime - 15); });
+  navigator.mediaSession.setActionHandler('seekforward', () => { audio.currentTime = Math.min(audio.duration, audio.currentTime + 15); });
+  navigator.mediaSession.setActionHandler('seekto', (d) => { audio.currentTime = d.seekTime; });
+}
+
+audio.addEventListener('play', () => {
+  state.isPlaying = true;
+  btnPlayPause.textContent = '⏸';
+  if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing';
+});
+audio.addEventListener('pause', () => {
+  state.isPlaying = false;
+  btnPlayPause.textContent = '▶';
+  if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused';
+});
+
+// 持续更新锁屏控件的进度信息
+audio.addEventListener('timeupdate', () => {
+  if (navigator.mediaSession && audio.duration && isFinite(audio.duration)) {
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: audio.duration,
+        playbackRate: audio.playbackRate,
+        position: audio.currentTime,
+      });
+    } catch(e) {}
+  }
+}, false);
+
+// =============================================================
+// 8. IndexedDB 持久化 — 保存/加载记录
+// =============================================================
+const DB_NAME = 'VideoAudioLibrary';
+const DB_VERSION = 1;
+const STORE_NAME = 'records';
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveRecord(name) {
+  // Encode audio from the current source so we can restore it later
+  let audioBlob = state.audioBlob;
+  if (!audioBlob && state.videoFile) {
+    // Use the original file as blob
+    audioBlob = state.videoFile;
+  }
+  const record = {
+    id: Date.now().toString(),
+    name,
+    date: new Date().toISOString(),
+    segments: state.segments,
+    topics: state.topics,
+    audioBlob,
+    duration: audio.duration || 0,
+  };
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function getAllRecords() {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const req = tx.objectStore(STORE_NAME).getAll();
+    req.onsuccess = () => resolve(req.result.sort((a, b) => b.id - a.id));
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function deleteRecord(id) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function loadRecord(id) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const req = tx.objectStore(STORE_NAME).get(id);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// ---- Library UI ----
+const libraryCard = $('library-card');
+const libraryList = $('libraryList');
+const libraryCount = $('libraryCount');
+const libraryToggle = $('libraryToggle');
+const libraryArrow = $('libraryArrow');
+let libraryOpen = false;
+
+libraryToggle.addEventListener('click', () => {
+  libraryOpen = !libraryOpen;
+  libraryList.classList.toggle('hidden', !libraryOpen);
+  libraryArrow.textContent = libraryOpen ? '▲' : '▼';
+});
+
+async function refreshLibrary() {
+  const records = await getAllRecords();
+  libraryCount.textContent = records.length;
+  if (records.length > 0) {
+    show(libraryCard);
+  } else {
+    hide(libraryCard);
+  }
+  libraryList.innerHTML = '';
+  records.forEach(rec => {
+    const d = new Date(rec.date);
+    const dateStr = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    const dur = rec.duration ? formatTime(rec.duration) : '';
+    const div = document.createElement('div');
+    div.className = 'library-item';
+    div.innerHTML = `
+      <div class="li-info">
+        <div class="li-name">${rec.name.replace(/</g,'&lt;')}</div>
+        <div class="li-meta">${dateStr}${dur ? ' · ' + dur : ''} · ${rec.segments?.length || 0} 段</div>
+      </div>
+      <div class="li-actions">
+        <button class="edit-btn" title="重命名">✏️</button>
+        <button class="del-btn" title="删除">🗑</button>
+      </div>`;
+    div.querySelector('.li-info').addEventListener('click', () => restoreRecord(rec.id));
+    div.querySelector('.edit-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      startRename(div, rec);
+    });
+    div.querySelector('.del-btn').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (confirm('确定删除「' + rec.name + '」？')) {
+        await deleteRecord(rec.id);
+        refreshLibrary();
+      }
+    });
+    libraryList.appendChild(div);
+  });
+}
+
+async function restoreRecord(id) {
+  const rec = await loadRecord(id);
+  if (!rec) { alert('记录不存在'); return; }
+
+  // Restore audio
+  if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
+  state.audioBlob = rec.audioBlob;
+  state.audioUrl = URL.createObjectURL(rec.audioBlob);
+  audio.src = state.audioUrl;
+  playerBar.classList.add('active');
+
+  // Restore transcript
+  state.segments = rec.segments || [];
+  state.topics = rec.topics || [];
+  // Re-index segmentIndices if needed
+  state.topics.forEach(topic => {
+    if (!topic.segmentIndices || topic.segmentIndices.length === 0) {
+      topic.segmentIndices = [];
+      state.segments.forEach((seg, idx) => {
+        if (seg.start >= topic.startTime && seg.start < topic.endTime) topic.segmentIndices.push(idx);
+      });
+    }
+  });
+
+  // Update UI
+  state.videoFile = null;
+  hide(uploadArea);
+  show(fileInfo);
+  fileName.textContent = rec.name;
+  fileSize.textContent = formatTime(rec.duration || 0);
+  show(stepAudioReady);
+  hide(stepTranscribing);
+  hide(stepSegmenting);
+
+  if (state.segments.length > 0) {
+    renderTranscript();
+    show(stepResult);
+  }
+  setupMediaSession();
+}
+
+// ---- Auto Save ----
+async function autoSaveRecord() {
+  const name = state.videoFile?.name?.replace(/\.[^.]+$/, '') || '未命名';
+  try {
+    await saveRecord(name);
+    await refreshLibrary();
+  } catch (err) {
+    console.error('自动保存失败:', err);
+  }
+}
+
+// ---- Rename ----
+async function renameRecord(id, newName) {
+  const rec = await loadRecord(id);
+  if (!rec) return;
+  rec.name = newName;
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).put(rec);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function startRename(itemDiv, rec) {
+  const nameEl = itemDiv.querySelector('.li-name');
+  const oldName = rec.name;
+  const input = document.createElement('input');
+  input.className = 'li-name-edit';
+  input.type = 'text';
+  input.value = oldName;
+  input.maxLength = 100;
+  nameEl.replaceWith(input);
+  input.focus();
+  input.select();
+
+  const finish = async () => {
+    const newName = input.value.trim() || oldName;
+    if (newName !== oldName) {
+      await renameRecord(rec.id, newName);
+    }
+    await refreshLibrary();
+  };
+  input.addEventListener('blur', finish, { once: true });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    if (e.key === 'Escape') { input.value = oldName; input.blur(); }
+  });
+}
+
+// ---- Init: load library on page load ----
+refreshLibrary();
+</script>
+</body>
+</html>
